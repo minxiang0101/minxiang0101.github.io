@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>图片水印工具 — 本地安全加水印</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+              <path d="M7 15l4-4 3 3 3-3 2 2"></path>
+              <path d="M8 8h.01"></path>
+            </svg>
+          </span>
+          <h1 class="brand-title">图片水印工具</h1>
+        </div>
+        <span class="privacy-note" title="所有处理均在本地浏览器 Canvas 完成，不会上传任何文件">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          本地处理 · 图片不上传
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" multiple hidden />
+        <button id="btnAddImages" class="btn btn-secondary" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          添加图片
+        </button>
+        <button id="btnResetParams" class="btn btn-ghost" type="button" title="恢复默认水印参数">重置参数</button>
+        <button id="btnClearImages" class="btn btn-ghost btn-danger-text" type="button" disabled>清空图片</button>
+      </div>
+    </header>
+
+    <!-- Main Studio Layout -->
+    <main class="workspace">
+      <!-- Left Preview Stage -->
+      <section class="stage-pane" aria-label="图片预览区">
+        <div id="dropZone" class="stage-viewport">
+          <!-- Empty state -->
+          <div id="emptyState" class="empty-state">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+            </div>
+            <h2 class="empty-title">拖放图片到这里，或点击上传</h2>
+            <p class="empty-desc">支持 JPG、PNG、WebP、GIF，支持多图批量添加与 Ctrl+V 粘贴</p>
+            <div class="empty-actions">
+              <button id="btnPickEmpty" class="btn btn-primary" type="button">选择图片</button>
+              <button id="btnLoadSample" class="btn btn-secondary" type="button">使用示例图预览</button>
+            </div>
+          </div>
+
+          <!-- Canvas Preview Container -->
+          <div id="canvasWrap" class="canvas-wrap hidden">
+            <canvas id="previewCanvas" aria-label="水印实时预览画布"></canvas>
+            <div id="dragHint" class="canvas-hint hidden">提示：可在图片上直接拖动水印位置</div>
+          </div>
+
+          <!-- Drag-over overlay -->
+          <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
+            <div class="drop-overlay-inner">松开鼠标即可添加图片</div>
+          </div>
+        </div>
+
+        <!-- Bottom Status & Filmstrip Bar -->
+        <div id="stageFooter" class="stage-footer hidden">
+          <div class="stage-meta">
+            <span id="metaFilename" class="meta-filename" title=""></span>
+            <span id="metaDims" class="meta-dims"></span>
+            <span id="metaCount" class="meta-count"></span>
+          </div>
+          <div class="stage-tools">
+            <div class="stage-rotate-group" role="group" aria-label="快捷旋转当前图片">
+              <button id="btnStageRotateLeft" class="btn btn-secondary btn-sm" type="button" title="当前图片逆时针旋转 90°">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                  <path d="M3 3v5h5"></path>
+                </svg>
+                左转90°
+              </button>
+              <button id="btnStageRotateRight" class="btn btn-secondary btn-sm" type="button" title="当前图片顺时针旋转 90°">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path>
+                  <path d="M21 3v5h-5"></path>
+                </svg>
+                右转90°
+              </button>
+            </div>
+            <button id="btnCompare" class="btn btn-secondary btn-sm" type="button" title="按住查看未加水印的原图">
+              按住对比原图
+            </button>
+          </div>
+        </div>
+
+        <div id="filmstrip" class="filmstrip hidden" aria-label="已上传图片列表"></div>
+      </section>
+
+      <!-- Right Inspector Sidebar -->
+      <aside class="inspector" aria-label="水印设置面板">
+        <div class="inspector-scroll">
+          <!-- 0. Imported Image Rotation -->
+          <section id="imageRotateSection" class="panel-section">
+            <div class="section-header">
+              <h2 class="section-title">图片旋转</h2>
+              <button id="btnApplyRotateAll" type="button" class="link-btn hidden" title="将当前图片旋转角度应用到所有已上传图片">应用到全部</button>
+            </div>
+
+            <div class="angle-box angle-box-compact">
+              <div class="slider-header">
+                <label class="field-label" for="imgAngle">图片角度</label>
+                <div class="angle-input-wrap">
+                  <input id="imgAngleNum" type="number" class="num-input" min="-180" max="180" step="1" value="0" aria-label="图片旋转角度数值" disabled />
+                  <span class="num-unit">°</span>
+                </div>
+              </div>
+              <input id="imgAngle" type="range" min="-180" max="180" step="1" value="0" disabled />
+              <div class="img-rotate-actions" role="group" aria-label="图片快捷旋转">
+                <button id="btnImgRotateLeft" type="button" class="angle-btn" disabled title="逆时针旋转 90°">↺ -90°</button>
+                <button id="btnImgRotateRight" type="button" class="angle-btn" disabled title="顺时针旋转 90°">↻ +90°</button>
+                <button id="btnImgRotate180" type="button" class="angle-btn" disabled title="旋转 180°">180°</button>
+                <button id="btnImgRotateReset" type="button" class="angle-btn" disabled title="恢复 0°">复原 0°</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 1. Watermark Type & Content -->
+          <section class="panel-section">
+            <div class="section-header">
+              <h2 class="section-title">水印内容</h2>
+            </div>
+
+            <div class="segmented" role="tablist" aria-label="水印类型">
+              <button type="button" class="seg-btn active" data-wm-type="text" role="tab" aria-selected="true">文字水印</button>
+              <button type="button" class="seg-btn" data-wm-type="image" role="tab" aria-selected="false">图片 Logo</button>
+            </div>
+
+            <!-- Text Content Panel -->
+            <div id="textControls" class="control-group">
+              <label class="field-label" for="wmText">水印文字（支持换行）</label>
+              <textarea id="wmText" class="text-input" rows="2" placeholder="输入水印文字，例如：仅用于办理XX业务">仅用于办理业务，他用无效</textarea>
+
+              <div class="preset-chips" aria-label="常用文字模板">
+                <button type="button" class="chip" data-text-preset="仅用于办理业务，他用无效">证件专用</button>
+                <button type="button" class="chip" data-text-preset="仅用于实名认证，复印无效">实名认证</button>
+                <button type="button" class="chip" data-text-preset="© 版权所有 禁止盗图">版权声明</button>
+                <button type="button" class="chip" data-text-preset="内部资料 请勿外传">内部保密</button>
+              </div>
+
+              <div class="field-row">
+                <div class="field-col">
+                  <label class="field-label" for="wmFont">字体</label>
+                  <select id="wmFont" class="select-input">
+                    <option value="'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', sans-serif">黑体 / 微软雅黑</option>
+                    <option value="'SimSun', 'Songti SC', Georgia, serif">宋体 / 衬线体</option>
+                    <option value="'KaiTi', 'Kaiti SC', serif">楷体</option>
+                    <option value="'FangSong', 'STFangsong', serif">仿宋</option>
+                    <option value="Arial, Helvetica, sans-serif">Arial 无衬线</option>
+                    <option value="'Consolas', 'Courier New', monospace">等宽体 Monospace</option>
+                  </select>
+                </div>
+                <div class="field-col field-col-narrow">
+                  <label class="field-label">字重</label>
+                  <button id="btnBold" type="button" class="toggle-btn active" aria-pressed="true" title="加粗文字">
+                    <strong>B</strong> 加粗
+                  </button>
+                </div>
+              </div>
+
+              <div class="field-block">
+                <span class="field-label">文字颜色</span>
+                <div class="color-row">
+                  <div class="swatches" role="radiogroup" aria-label="预设颜色">
+                    <button type="button" class="swatch active" data-color="#ffffff" style="--swatch:#ffffff" title="白色" aria-label="白色"></button>
+                    <button type="button" class="swatch" data-color="#111827" style="--swatch:#111827" title="黑色" aria-label="黑色"></button>
+                    <button type="button" class="swatch" data-color="#6b7280" style="--swatch:#6b7280" title="灰色" aria-label="灰色"></button>
+                    <button type="button" class="swatch" data-color="#dc2626" style="--swatch:#dc2626" title="红色" aria-label="红色"></button>
+                    <button type="button" class="swatch" data-color="#2563eb" style="--swatch:#2563eb" title="蓝色" aria-label="蓝色"></button>
+                    <button type="button" class="swatch" data-color="#d97706" style="--swatch:#d97706" title="琥珀金" aria-label="琥珀金"></button>
+                  </div>
+                  <label class="color-picker-wrap" title="自定义颜色">
+                    <input id="wmColor" type="color" value="#ffffff" />
+                    <span id="wmColorHex" class="color-hex">#FFFFFF</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="effect-row">
+                <label class="checkbox-label">
+                  <input id="wmShadow" type="checkbox" checked />
+                  <span>文字阴影</span>
+                </label>
+                <label class="checkbox-label">
+                  <input id="wmStroke" type="checkbox" />
+                  <span>文字描边</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Image Watermark Panel -->
+            <div id="imageControls" class="control-group hidden">
+              <input id="logoInput" type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg,image/gif" hidden />
+              <div id="logoPicker" class="logo-picker">
+                <div id="logoEmpty" class="logo-empty">
+                  <button id="btnPickLogo" type="button" class="btn btn-secondary btn-full">上传水印图片（推荐透明 PNG）</button>
+                </div>
+                <div id="logoLoaded" class="logo-loaded hidden">
+                  <img id="logoThumb" class="logo-thumb" alt="水印图标预览" />
+                  <div class="logo-info">
+                    <span id="logoName" class="logo-name"></span>
+                    <div class="logo-actions">
+                      <button id="btnChangeLogo" type="button" class="link-btn">更换</button>
+                      <button id="btnRemoveLogo" type="button" class="link-btn link-danger">移除</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Layout & Position -->
+          <section class="panel-section">
+            <div class="section-header">
+              <h2 class="section-title">排版与位置</h2>
+            </div>
+
+            <div class="segmented" role="tablist" aria-label="排版模式">
+              <button type="button" class="seg-btn active" data-layout="tile" role="tab" aria-selected="true">全图平铺</button>
+              <button type="button" class="seg-btn" data-layout="single" role="tab" aria-selected="false">单个定位</button>
+            </div>
+
+            <!-- Tile Mode Controls -->
+            <div id="tileControls" class="control-group">
+              <div class="slider-field">
+                <div class="slider-header">
+                  <label class="field-label" for="tileGapX">水平间距</label>
+                  <span id="valGapX" class="slider-value">160%</span>
+                </div>
+                <input id="tileGapX" type="range" min="110" max="400" step="5" value="160" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-header">
+                  <label class="field-label" for="tileGapY">垂直间距</label>
+                  <span id="valGapY" class="slider-value">240%</span>
+                </div>
+                <input id="tileGapY" type="range" min="110" max="500" step="5" value="240" />
+              </div>
+
+              <label class="checkbox-label">
+                <input id="tileStagger" type="checkbox" checked />
+                <span>错行排列（防裁切更均匀）</span>
+              </label>
+            </div>
+
+            <!-- Single Mode Controls -->
+            <div id="singleControls" class="control-group hidden">
+              <div class="position-layout">
+                <div class="pos-grid" role="group" aria-label="九宫格快捷位置">
+                  <button type="button" class="pos-cell" data-pos="tl" title="左上角" aria-label="左上角"></button>
+                  <button type="button" class="pos-cell" data-pos="tc" title="顶部居中" aria-label="顶部居中"></button>
+                  <button type="button" class="pos-cell" data-pos="tr" title="右上角" aria-label="右上角"></button>
+                  <button type="button" class="pos-cell" data-pos="ml" title="左侧居中" aria-label="左侧居中"></button>
+                  <button type="button" class="pos-cell active" data-pos="mc" title="正中心" aria-label="正中心"></button>
+                  <button type="button" class="pos-cell" data-pos="mr" title="右侧居中" aria-label="右侧居中"></button>
+                  <button type="button" class="pos-cell" data-pos="bl" title="左下角" aria-label="左下角"></button>
+                  <button type="button" class="pos-cell" data-pos="bc" title="底部居中" aria-label="底部居中"></button>
+                  <button type="button" class="pos-cell" data-pos="br" title="右下角" aria-label="右下角"></button>
+                </div>
+                <div class="pos-meta">
+                  <div class="pos-caption">支持点击九宫格，或直接在左侧图片上拖拽水印定位</div>
+                  <div class="slider-field compact">
+                    <div class="slider-header">
+                      <label class="field-label" for="singleMargin">边缘留白</label>
+                      <span id="valMargin" class="slider-value">5%</span>
+                    </div>
+                    <input id="singleMargin" type="range" min="0" max="20" step="1" value="5" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Appearance & Angle Adjustment -->
+          <section class="panel-section">
+            <div class="section-header">
+              <h2 class="section-title">样式与角度</h2>
+            </div>
+
+            <!-- Rotation Angle Control (Highlighted Feature) -->
+            <div class="angle-box">
+              <div class="slider-header">
+                <label class="field-label" for="wmAngle">旋转角度</label>
+                <div class="angle-input-wrap">
+                  <input id="wmAngleNum" type="number" class="num-input" min="-180" max="180" step="1" value="-30" aria-label="旋转角度数值" />
+                  <span class="num-unit">°</span>
+                </div>
+              </div>
+              <input id="wmAngle" type="range" min="-180" max="180" step="1" value="-30" />
+              <div class="angle-presets" role="group" aria-label="常用角度快捷选择">
+                <button type="button" class="angle-btn" data-angle="-45">-45°</button>
+                <button type="button" class="angle-btn active" data-angle="-30">-30°</button>
+                <button type="button" class="angle-btn" data-angle="0">0°</button>
+                <button type="button" class="angle-btn" data-angle="30">30°</button>
+                <button type="button" class="angle-btn" data-angle="45">45°</button>
+                <button type="button" class="angle-btn" data-angle="90">90°</button>
+              </div>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-header">
+                <label class="field-label" for="wmSize">水印大小</label>
+                <span id="valSize" class="slider-value">4.0%</span>
+              </div>
+              <input id="wmSize" type="range" min="1" max="25" step="0.5" value="4" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-header">
+                <label class="field-label" for="wmOpacity">不透明度</label>
+                <span id="valOpacity" class="slider-value">35%</span>
+              </div>
+              <input id="wmOpacity" type="range" min="5" max="100" step="1" value="35" />
+            </div>
+          </section>
+
+          <!-- 4. Export Settings -->
+          <section class="panel-section panel-section-last">
+            <div class="section-header">
+              <h2 class="section-title">导出设置</h2>
+            </div>
+
+            <div class="segmented" role="tablist" aria-label="导出格式">
+              <button type="button" class="seg-btn active" data-format="image/jpeg" role="tab" aria-selected="true">JPG</button>
+              <button type="button" class="seg-btn" data-format="image/png" role="tab" aria-selected="false">PNG</button>
+              <button type="button" class="seg-btn" data-format="image/webp" role="tab" aria-selected="false">WebP</button>
+            </div>
+
+            <div id="qualityWrap" class="slider-field">
+              <div class="slider-header">
+                <label class="field-label" for="exportQuality">图片质量</label>
+                <span id="valQuality" class="slider-value">92%</span>
+              </div>
+              <input id="exportQuality" type="range" min="50" max="100" step="1" value="92" />
+            </div>
+          </section>
+        </div>
+
+        <!-- Sticky Export Actions Footer -->
+        <div class="inspector-footer">
+          <button id="btnDownloadCurrent" class="btn btn-primary btn-full" type="button" disabled>
+            保存当前图片
+          </button>
+          <button id="btnDownloadAll" class="btn btn-secondary btn-full hidden" type="button" disabled>
+            批量打包下载 (ZIP)
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
